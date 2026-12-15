@@ -17,6 +17,7 @@ scene.add(sun);
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 75 : 55; // keep both banks in view in portrait
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -113,6 +114,35 @@ addEventListener('blur', () => keys.clear());
 const held = (...codes) => codes.some((c) => keys.has(c)) ? 1 : 0;
 
 const $ = (id) => document.getElementById(id);
+
+// Touch: track each finger separately, so a thumb can slide between buttons.
+const fingers = new Map();
+const buttons = [...document.querySelectorAll('[data-action]')];
+const touching = (action) => [...fingers.values()].includes(action) ? 1 : 0;
+const paint = () => buttons.forEach((b) => b.classList.toggle('on', !!touching(b.dataset.action)));
+function track(e) {
+  const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-action]');
+  fingers.set(e.pointerId, under?.dataset.action);
+  paint();
+}
+function release(e) {
+  fingers.delete(e.pointerId);
+  paint();
+}
+$('touch').addEventListener('pointerdown', track);
+addEventListener('pointermove', (e) => { if (fingers.has(e.pointerId)) track(e); });
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+addEventListener('blur', () => { fingers.clear(); paint(); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+$('retry').addEventListener('click', () => restart());
+let touchMode = false;
+function useTouch() {
+  touchMode = true;
+  document.body.classList.add('touch');
+}
+if (matchMedia('(pointer: coarse)').matches) useTouch();
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') useTouch(); });
 const BEST = 'tideline-best-1';
 let best = Number(localStorage.getItem(BEST)) || 0;
 let saved = false;
@@ -134,9 +164,9 @@ function hud() {
     saved = true;
     const record = !best || state.time < best;
     if (record) { best = state.time; localStorage.setItem(BEST, best); }
-    $('message').textContent = `Finished in ${state.time.toFixed(2)} s${record ? ' - new best!' : ''}  (R to retry)`;
+    $('message').textContent = `Finished in ${state.time.toFixed(2)} s${record ? ' - new best!' : ''}  (${touchMode ? '↻' : 'R'} to retry)`;
   } else if (!state.started) {
-    $('message').textContent = 'W to go · A/D steer · Shift boost · R restart';
+    $('message').textContent = touchMode ? 'Hold GO to start' : 'W to go · A/D steer · Shift boost · R restart';
   } else if (!state.finished) {
     $('message').textContent = '';
   }
@@ -148,10 +178,13 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.max(0, Math.min(0.1, (now - previous) / 1000));
   previous = now;
   pending += dt;
+  // on touch, BOOST also drives, so one thumb is enough
+  const forward = held('KeyW', 'ArrowUp') || touching('go') || touching('boost');
+  const back = held('KeyS', 'ArrowDown') || touching('reverse');
   const input = {
-    throttle: held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'),
-    steer: held('KeyA', 'ArrowLeft') - held('KeyD', 'ArrowRight'),
-    boost: !!held('ShiftLeft', 'ShiftRight'),
+    throttle: forward - back,
+    steer: (held('KeyA', 'ArrowLeft') || touching('left')) - (held('KeyD', 'ArrowRight') || touching('right')),
+    boost: !!(held('ShiftLeft', 'ShiftRight') || touching('boost')),
   };
   while (pending >= STEP) {
     step(state, input, STEP);
