@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tideline Dash</title>
+  <style>
+    html, body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; color: #fff; }
+    canvas { display: block; }
+    .panel { position: fixed; padding: 10px 14px; background: #0b2630cc; border-radius: 10px; font-variant-numeric: tabular-nums; }
+    .bar { width: 180px; height: 8px; margin-top: 6px; background: #ffffff33; border-radius: 4px; overflow: hidden; }
+    .bar div { height: 100%; background: #ffb347; }
+    b { font-size: 26px; }
+    #message { position: fixed; top: 22%; width: 100%; text-align: center; font-size: 22px; text-shadow: 0 2px 6px #000; }
+  </style>
+</head>
+<body>
+  <div class="panel" style="top:12px;left:12px">
+    <div id="stage"></div><b id="time">0.00</b> s · best <span id="best">--</span>
+    <div class="bar"><div id="progress" style="background:#7ee0a1"></div></div>
+  </div>
+  <div class="panel" style="bottom:12px;right:12px">
+    <b id="speed">0</b> km/h<div class="bar"><div id="boost"></div></div>
+  </div>
+  <div id="message"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
