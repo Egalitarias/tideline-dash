@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { stage1 } from './course.js';
 import { createState, step, nearest } from './sim.js';
+import { createWater, createWake } from './water.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -69,13 +70,9 @@ for (const [px, pz] of path.slice(1, -1)) {
     }
   }
 }
-const flecks = [];
-for (let i = 0; i < 700; i++) {
-  const s = state.segs[Math.floor(rand() * state.segs.length)];
-  const t = rand(), off = (rand() - 0.5) * halfWidth * 1.8;
-  flecks.push(mesh(new THREE.BoxGeometry(1.4, 0.05, 0.18), '#4fa9bd',
-    s.a[0] + s.dx * t + off, 0, s.a[1] + s.dz * t));
-}
+const water = createWater(stage1, state.segs);
+const wake = createWake();
+scene.add(water.mesh, wake.group);
 const [fx, fz] = path[path.length - 1];
 const gateZ = fz - 8;
 for (const side of [-1, 1]) mesh(new THREE.CylinderGeometry(0.8, 0.8, 9), '#e8573f', fx + side * halfWidth, 4, gateZ);
@@ -92,15 +89,7 @@ bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
 bow.scale.z = 0.5;
 mesh(new THREE.BoxGeometry(1.4, 0.7, 1.2), '#23343b', 0, 1.3, -0.5, boat);
 
-// Wake: a recycled pool of foam puffs.
-const wake = Array.from({ length: 90 }, () => {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(0.7, 7),
-    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2;
-  scene.add(m);
-  return { m, life: 0 };
-});
-let wakeNext = 0, wakeTimer = 0, shake = 0;
+let shake = 0, bump = 0;
 
 const keys = new Set();
 const used = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR'];
@@ -149,7 +138,7 @@ let saved = false;
 function restart() {
   state = createState(stage1);
   saved = false;
-  wake.forEach((w) => { w.life = 0; w.m.material.opacity = 0; });
+  wake.reset();
   $('message').textContent = '';
 }
 $('stage').textContent = stage1.name;
@@ -189,26 +178,16 @@ renderer.setAnimationLoop((now) => {
   while (pending >= STEP) {
     step(state, input, STEP);
     shake = Math.max(shake, state.hit);
+    bump = Math.max(bump, state.hit);
     pending -= STEP;
   }
 
   boat.position.set(state.x, Math.sin(now / 250) * 0.12, state.z);
   boat.rotation.set(-Math.abs(state.speed) * 0.004, state.heading, -input.steer * Math.min(1, state.speed / 25) * 0.22, 'YXZ');
 
-  wakeTimer += dt;
-  if (wakeTimer > 0.03 && Math.abs(state.speed) > 4) {
-    wakeTimer = 0;
-    const w = wake[wakeNext++ % wake.length];
-    w.life = 1;
-    w.m.position.set(state.x - Math.sin(state.heading) * 2.2, 0.05, state.z - Math.cos(state.heading) * 2.2);
-  }
-  for (const w of wake) {
-    w.life = Math.max(0, w.life - dt * 0.8);
-    w.m.material.opacity = w.life * (state.boosting ? 0.85 : 0.5);
-    w.m.scale.setScalar(1 + (1 - w.life) * 2.2);
-  }
-  for (let i = 0; i < flecks.length; i++) flecks[i].position.y = Math.sin(now / 500 + i) * 0.08;
-
+  wake.update(dt, state, bump);
+  bump = 0;
+  water.update(now / 1000, state.x, state.z);
   shake = Math.max(0, shake - dt * 3);
   camera.position.set(state.x + (Math.random() - 0.5) * shake * 2, 34, state.z - 24);
   camera.lookAt(state.x, 0, state.z + 10);
